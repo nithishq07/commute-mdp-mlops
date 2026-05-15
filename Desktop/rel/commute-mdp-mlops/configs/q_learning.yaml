@@ -1,0 +1,10 @@
+agent_type: q_learning
+gamma: 0.90
+learning_rate: 0.1
+epsilon_start: 0.3
+epsilon_min: 0.01
+epsilon_decay: 0.9995
+episodes: 50000
+random_seed: 42
+experiment_name: q_learning_50k
+log_interval: 1000

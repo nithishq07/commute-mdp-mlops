@@ -1,0 +1,7 @@
+agent_type: value_iteration
+experiment_name: sensitivity_high_beta
+gamma: 0.90
+beta: 6.0
+alpha: 1.0
+distance_km: 8.0
+random_seed: 2024

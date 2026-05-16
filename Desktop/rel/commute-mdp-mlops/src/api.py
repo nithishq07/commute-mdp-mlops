@@ -208,6 +208,12 @@ def _get_state_idx(env: CommuteEnv, traffic: str, climate: str, waiting: str) ->
 # Endpoints
 # ---------------------------------------------------------------------------
 
+@app.get("/", tags=["Info"])
+def root():
+    """Root endpoint to prevent 404 when visiting localhost:8000."""
+    return {"message": "Welcome to the Commute MDP Inference API. Visit /docs for documentation."}
+
+
 @app.get("/health", response_model=HealthResponse, tags=["Monitoring"])
 def health() -> HealthResponse:
     """Service health check."""

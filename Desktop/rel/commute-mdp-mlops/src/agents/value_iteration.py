@@ -113,6 +113,10 @@ class ValueIterationAgent:
                 "values": V_new.copy().tolist(),
             })
 
+            # Print iterative logs
+            if iteration % 5 == 0 or iteration == 1 or delta < self.epsilon:
+                print(f"Iter {iteration:03d}/{self.max_iter} | Delta: {delta:.6f} | Mean V: {float(np.mean(V_new)):.2f}")
+
             V = V_new
 
             if delta < self.epsilon:

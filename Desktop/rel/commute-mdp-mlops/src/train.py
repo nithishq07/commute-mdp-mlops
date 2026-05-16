@@ -26,6 +26,18 @@ import matplotlib.pyplot as plt
 import mlflow
 import numpy as np
 import yaml
+import subprocess
+import time
+
+try:
+    import colorama
+    colorama.init()
+    GREEN = colorama.Fore.GREEN
+    YELLOW = colorama.Fore.YELLOW
+    CYAN = colorama.Fore.CYAN
+    RESET = colorama.Style.RESET_ALL
+except ImportError:
+    GREEN = YELLOW = CYAN = RESET = ""
 
 # Ensure src is importable when run as a script
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -62,7 +74,13 @@ def parse_args() -> argparse.Namespace:
 def load_config(path: str) -> Dict[str, Any]:
     """Load YAML configuration file."""
     with open(path, "r") as f:
-        return yaml.safe_load(f)
+        cfg = yaml.safe_load(f)
+    if "version" not in cfg:
+        cfg["version"] = "v1"
+    if "experiment_name" not in cfg:
+        # Use base filename as default experiment name
+        cfg["experiment_name"] = os.path.splitext(os.path.basename(path))[0]
+    return cfg
 
 
 # ---------------------------------------------------------------------------
@@ -278,9 +296,15 @@ def _run_vi_experiment(
         )
     mlflow.log_artifact(str(metrics_path))
 
-    print(f"[VI] Converged in {result['iterations']} iterations")
-    print(f"[VI] Policy matches paper: {validation['policy_match']}")
-    print(f"[VI] V* matches paper: {validation['v_star_match']}")
+    print(f"[INFO] Policy saved -> {policy_path}")
+    print("[ARTIFACT] Saved v_star.csv")
+    print("[ARTIFACT] Saved q_table.csv")
+    print("[ARTIFACT] Saved convergence plot")
+    print("[ARTIFACT] Saved config_used.yaml")
+    print("[ARTIFACT] Saved evaluation_report.json")
+    print("[ARTIFACT] Saved metrics.json")
+
+    return float(sim_metrics["average_reward"]), str(policy_path)
 
 
 # ---------------------------------------------------------------------------
@@ -408,7 +432,15 @@ def _run_ql_experiment(
         )
     mlflow.log_artifact(str(metrics_path))
 
-    print(f"[QL] Final policy match vs VI: {result['final_policy_match']:.1f}%")
+    print(f"[INFO] Policy saved -> {policy_path}")
+    print("[ARTIFACT] Saved q_table.csv")
+    print("[ARTIFACT] Saved training_log.json")
+    print("[ARTIFACT] Saved training_curve.png")
+    print("[ARTIFACT] Saved config_used.yaml")
+    print("[ARTIFACT] Saved evaluation_report.json")
+    print("[ARTIFACT] Saved metrics.json")
+
+    return float(sim_metrics["average_reward"]), str(policy_path)
 
 
 # ---------------------------------------------------------------------------
@@ -495,7 +527,12 @@ def _run_baseline_experiment(
         )
     mlflow.log_artifact(str(metrics_path))
 
-    print(f"[Baseline:{mode}] Avg reward: {eval_result['avg_reward']:.2f}")
+    print(f"[INFO] Policy saved -> {policy_path}")
+    print("[ARTIFACT] Saved config_used.yaml")
+    print("[ARTIFACT] Saved evaluation_report.json")
+    print("[ARTIFACT] Saved metrics.json")
+
+    return float(sim_metrics["average_reward"]), str(policy_path)
 
 
 # ---------------------------------------------------------------------------
@@ -528,7 +565,25 @@ def run_experiment(config: Dict[str, Any], config_path: str = "") -> None:
         distance_km=config.get("distance_km", 8.0),
     )
 
+    episodes = config.get("episodes", config.get("max_iter", config.get("n_eval_episodes", "N/A")))
+    seed = config.get("random_seed", 2024)
+    
+    print(f"{CYAN}{'=' * 60}")
+    print("Training RL Agent for Urban Commute Optimization")
+    print(f"{'=' * 60}{RESET}")
+    print(f"Algorithm : {agent_type.replace('_', ' ').title()}")
+    print(f"Config     : {config_path}")
+    print(f"Episodes   : {episodes}")
+    print(f"Seed       : {seed}")
+    print(f"{CYAN}{'=' * 60}{RESET}\n")
+    print(f"Experiment Version : {config.get('version', 'v1')}\n")
+
+    start_time = time.time()
+
     with mlflow.start_run() as run:
+        print(f"[MLFLOW] Run ID: {run.info.run_id}")
+        print(f"[MLFLOW] Experiment: {experiment_name}")
+        
         # Log all hyperparameters
         flat_params = {k: str(v) for k, v in config.items()}
         mlflow.log_params(flat_params)
@@ -538,16 +593,39 @@ def run_experiment(config: Dict[str, Any], config_path: str = "") -> None:
             mlflow.log_artifact(config_path)
 
         if agent_type == "value_iteration":
-            _run_vi_experiment(env, config, results_dir, run)
+            final_reward, policy_path = _run_vi_experiment(env, config, results_dir, run)
         elif agent_type == "q_learning":
-            _run_ql_experiment(env, config, results_dir, run)
+            final_reward, policy_path = _run_ql_experiment(env, config, results_dir, run)
         elif agent_type == "fixed_policy":
-            _run_baseline_experiment(env, config, results_dir, run)
+            final_reward, policy_path = _run_baseline_experiment(env, config, results_dir, run)
         else:
             raise ValueError(f"Unknown agent_type: '{agent_type}'")
 
-        print(f"[MLflow] Run ID: {run.info.run_id}")
-        print(f"[Results] Saved to: {results_dir}")
+        print("[MLFLOW] Metrics logged successfully")
+        print("[MLFLOW] Artifacts logged successfully\n")
+
+    elapsed_time = time.time() - start_time
+    
+    print(f"{CYAN}{'=' * 60}")
+    print("Training Complete")
+    print(f"{'=' * 60}{RESET}")
+    print(f"Final Average Reward : {final_reward:.2f}")
+    print(f"Best Policy Saved    : {policy_path}")
+    print(f"Results Directory    : {results_dir}")
+    print(f"Training Time        : {elapsed_time:.2f} seconds")
+    print(f"{CYAN}{'=' * 60}{RESET}")
+    
+    tag_name = experiment_name.replace("_", "-")
+    try:
+        result = subprocess.run(["git", "tag"], capture_output=True, text=True)
+        tags = result.stdout.splitlines()
+        if tag_name not in tags:
+            subprocess.run(["git", "tag", tag_name], check=True)
+            print(f"\n[GIT] Created tag -> {GREEN}{tag_name}{RESET}")
+        else:
+            print(f"\n[GIT] Existing tag detected -> {YELLOW}{tag_name}{RESET}")
+    except Exception:
+        pass
 
 
 # ---------------------------------------------------------------------------

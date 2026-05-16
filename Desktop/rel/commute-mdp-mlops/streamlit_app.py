@@ -9,12 +9,20 @@ from pathlib import Path
 # API Endpoint (runs on port 8000 by default)
 API_URL = os.getenv("COMMUTE_API_URL", "http://localhost:8000")
 
-st.set_page_config(page_title="Commute MDP Planner", page_icon="🚴", layout="wide")
+st.set_page_config(page_title="Commute MDP MLOps Project", page_icon="🚴", layout="wide")
 
-st.title("🚴 Urban Commute MDP Planner")
-st.markdown("Optimize your daily commute mode using Reinforcement Learning (Value Iteration).")
+st.title("🚴 Urban Commute MDP Planner & Evaluation Dashboard")
+st.markdown("""
+This dashboard provides real-time commute predictions using our Value Iteration agent,
+and showcases the comprehensive MLOps evaluation results, sensitivity analyses, and SDG impact.
+""")
 
-tab1, tab2, tab3 = st.tabs(["Commute Prediction", "Evaluation Results", "Model Performance Plots"])
+tab1, tab2, tab3, tab4 = st.tabs([
+    "Commute Prediction", 
+    "Evaluation & Comparison", 
+    "Model Plots & Visualizations",
+    "Sensitivity & Monitoring"
+])
 
 # -----------------------------------------------------------------------------
 # TAB 1: Prediction
@@ -56,32 +64,30 @@ with tab1:
 # TAB 2: Evaluation Results
 # -----------------------------------------------------------------------------
 with tab2:
-    st.header("Evaluation Report")
+    st.header("Evaluation Report: Baseline vs RL Comparison")
     
+    comp_path = Path("results/comparison_table.csv")
+    if comp_path.exists():
+        comp_df = pd.read_csv(comp_path)
+        st.dataframe(comp_df.style.format({
+            "Avg Reward": "{:.2f}", 
+            "Policy Match vs VI (%)": "{:.1f}%",
+            "Avg Commute Time": "{:.2f}",
+            "Avg Wait Penalty": "{:.2f}",
+            "Avg Transport Cost": "{:.2f}",
+        }), use_container_width=True)
+    else:
+        st.warning("Comparison table not found.")
+
     report_path = Path("results/evaluation_report.json")
     if report_path.exists():
         with open(report_path, "r") as f:
             report = json.load(f)
             
-        st.subheader("Agent Comparison (1000 Simulated Episodes)")
-        
-        # Build comparison table
-        agents_data = []
-        for agent_name, metrics in report["agents"].items():
-            agents_data.append({
-                "Agent": agent_name.replace("_", " ").title(),
-                "Avg Reward": metrics["avg_reward"],
-                "Policy Match vs VI (%)": metrics["policy_match_vs_vi"],
-                "Best State": metrics["best_state"],
-                "Worst State": metrics["worst_state"],
-            })
-            
-        df = pd.DataFrame(agents_data)
-        st.dataframe(df.style.format({"Avg Reward": "{:.2f}", "Policy Match vs VI (%)": "{:.1f}%"}), use_container_width=True)
-        
-        st.markdown(report["sdg_analysis"])
+        st.markdown("---")
+        st.markdown(report.get("sdg_analysis", ""))
     else:
-        st.warning("Evaluation report not found. Run `python src/evaluate.py` first.")
+        st.warning("Evaluation report not found. Run `python -m src.experiments` first.")
 
 # -----------------------------------------------------------------------------
 # TAB 3: Plots
@@ -96,19 +102,55 @@ with tab3:
         with col1:
             st.subheader("VI Convergence")
             if (plots_dir / "convergence_vi.png").exists():
-                st.image(Image.open(plots_dir / "convergence_vi.png"), use_column_width=True)
+                st.image(Image.open(plots_dir / "convergence_vi.png"), use_container_width=True)
                 
             st.subheader("Agent Policy Heatmap")
             if (plots_dir / "policy_comparison.png").exists():
-                st.image(Image.open(plots_dir / "policy_comparison.png"), use_column_width=True)
+                st.image(Image.open(plots_dir / "policy_comparison.png"), use_container_width=True)
+                
+            st.subheader("Mode Selection Frequency")
+            if (plots_dir / "mode_selection_frequency.png").exists():
+                st.image(Image.open(plots_dir / "mode_selection_frequency.png"), use_container_width=True)
                 
         with col2:
             st.subheader("Reward Distribution")
             if (plots_dir / "reward_boxplot.png").exists():
-                st.image(Image.open(plots_dir / "reward_boxplot.png"), use_column_width=True)
+                st.image(Image.open(plots_dir / "reward_boxplot.png"), use_container_width=True)
                 
             st.subheader("VI Q-Values Heatmap")
             if (plots_dir / "q_values_heatmap.png").exists():
-                st.image(Image.open(plots_dir / "q_values_heatmap.png"), use_column_width=True)
+                st.image(Image.open(plots_dir / "q_values_heatmap.png"), use_container_width=True)
+                
+            st.subheader("Policy Distribution")
+            if (plots_dir / "policy_distribution.png").exists():
+                st.image(Image.open(plots_dir / "policy_distribution.png"), use_container_width=True)
     else:
-        st.warning("Plots directory not found. Run `python src/evaluate.py` first.")
+        st.warning("Plots directory not found. Run `python -m src.experiments` first.")
+
+# -----------------------------------------------------------------------------
+# TAB 4: Sensitivity & Monitoring
+# -----------------------------------------------------------------------------
+with tab4:
+    st.header("Sensitivity Analysis & Production Monitoring")
+    
+    plots_dir = Path("results/plots")
+    if (plots_dir / "sensitivity_mode_shifts.png").exists():
+        st.subheader("Sensitivity Analysis: Policy Shifts")
+        st.image(Image.open(plots_dir / "sensitivity_mode_shifts.png"), use_container_width=True)
+        st.markdown("""
+        **Analysis:**
+        - **High Traffic:** More states shift towards Metro due to increased traffic penalties on road transport (Auto/Car/Bus).
+        - **High Rain:** Increased rain penalty shifts commuters towards covered modes, strongly favoring Metro over Bike.
+        - **High Beta (Time Penalty):** Increases the cost of slow modes (Walk/Bus), forcing a shift to faster modes regardless of monetary cost.
+        """)
+        
+    st.markdown("---")
+    st.subheader("Production Monitoring Plan Summary")
+    st.markdown("""
+    The deployed system includes automated drift detection via `scripts/monitor.py`:
+    - **KL Divergence (> 0.10):** Detects shift in state-visit distribution.
+    - **Reward Degradation (< -2165):** Detects 7-day rolling average reward drops.
+    - **Transition Probability Drift (> 0.15):** Detects infrastructure changes (e.g. new Metro line).
+    - **Policy Drift:** Monitors frequency of Mode recommendations over time.
+    """)
+    st.success("MLOps tracking is active. Check `http://localhost:5001` to view MLflow experiments and metrics.")

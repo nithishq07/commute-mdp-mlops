@@ -99,6 +99,10 @@ class QLearningAgent:
 
         for ep in range(1, self.episodes + 1):
             state = int(rng.integers(0, self.n_states))
+            start_state_label = self.env.IDX_TO_LABEL[state]
+            traffic_char = start_state_label[0]
+            traffic = "Low" if traffic_char == "L" else "Medium" if traffic_char == "M" else "High"
+            
             ep_reward = 0.0
             discount = 1.0
 
@@ -126,12 +130,12 @@ class QLearningAgent:
             # Decay epsilon
             epsilon = max(self.epsilon_min, epsilon * self.epsilon_decay)
 
-            # Logging
             if ep % self.log_interval == 0:
                 greedy_policy = Q.argmax(axis=1)
                 match_pct = float(
                     np.mean(greedy_policy == self._vi_policy_indices)
                 ) * 100.0
+                print(f"Ep {ep:05d}/{self.episodes} | Reward: {ep_reward:7.2f} | Epsilon: {epsilon:.3f} | Traffic: {traffic} | Match vs VI: {match_pct:5.1f}%")
                 self.training_log.append({
                     "episode": ep,
                     "avg_reward": ep_reward,

@@ -1,0 +1,9 @@
+agent_type: value_iteration
+gamma: 0.90
+epsilon: 1.0e-8
+max_iter: 10000
+alpha: 1
+beta: 3
+distance_km: 8
+experiment_name: value_iteration_baseline
+random_seed: 2024

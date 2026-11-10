@@ -1,0 +1,10 @@
+opencv-python>=4.8
+mediapipe==0.10.35   # Tasks API (HandLandmarker/FaceLandmarker) — pinned: 1.0.x crashes on macOS with Metal GPU
+numpy>=1.24
+torch>=2.1
+pyautogui>=0.9.54
+pytest>=8.0
+
+# Windows-only volume backend (optional — falls back to keyboard media keys without it)
+pycaw>=20230407; sys_platform == 'win32'
+comtypes>=1.2; sys_platform == 'win32'
